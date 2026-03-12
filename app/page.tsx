@@ -1,12 +1,204 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Book, SearchResponse } from "./types";
-import { BookCard } from "./components/BookCard";
-import { SkeletonCard } from "./components/SkeletonCard";
-import { Search, Library, BookOpen, Loader2, Bookmark } from "lucide-react";
-import { cn } from "./lib/utils";
+import { Search, Library, BookOpen, Loader2, Bookmark, Download, BookmarkCheck, ExternalLink } from "lucide-react";
+import { clsx, type ClassValue } from "clsx";
+import { twMerge } from "tailwind-merge";
 
+// --- Types ---
+export interface Book {
+  id: string;
+  title: string;
+  authors: string[];
+  description: string;
+  coverUrl: string;
+  publishedDate: string;
+  publicDomain: boolean;
+  downloadLink?: string;
+}
+
+export interface SearchResponse {
+  items: any[];
+  totalItems: number;
+}
+
+// --- Utils ---
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs));
+}
+
+// --- Components ---
+export function SkeletonCard() {
+  return (
+    <div className="flex flex-col bg-[var(--color-kindle-surface)] border border-[var(--color-kindle-border)] rounded-sm overflow-hidden shadow-sm animate-pulse">
+      <div className="aspect-[2/3] w-full bg-gray-200"></div>
+      <div className="p-4 flex flex-col flex-grow">
+        <div className="h-5 bg-gray-200 rounded w-3/4 mb-2"></div>
+        <div className="h-5 bg-gray-200 rounded w-1/2 mb-4"></div>
+        <div className="h-3 bg-gray-200 rounded w-1/3 mb-1"></div>
+        
+        <div className="mt-auto pt-4 flex items-center gap-2">
+          <div className="flex-1 h-9 bg-gray-200 rounded-sm"></div>
+          <div className="w-9 h-9 bg-gray-200 rounded-sm"></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface BookCardProps {
+  book: Book;
+  isSaved: boolean;
+  onToggleSave: (book: Book) => void;
+}
+
+export function BookCard({ book, isSaved, onToggleSave }: BookCardProps) {
+  const [downloadState, setDownloadState] = useState<"initial" | "loading" | "found" | "not_found">("initial");
+  const [iaId, setIaId] = useState<string | null>(null);
+
+  const handleFindDownload = async () => {
+    setDownloadState("loading");
+    try {
+      const titleQuery = encodeURIComponent(book.title);
+      const authorQuery = book.authors?.length ? `&author=${encodeURIComponent(book.authors[0])}` : "";
+      
+      const response = await fetch(`https://openlibrary.org/search.json?title=${titleQuery}${authorQuery}&limit=5`);
+      const data = await response.json();
+
+      let foundIa: string | null = null;
+      
+      if (data.docs && data.docs.length > 0) {
+        // Look for the first doc that has an Internet Archive ID and is public
+        for (const doc of data.docs) {
+          if (doc.ia && doc.ia.length > 0 && doc.public_scan_b) {
+            foundIa = doc.ia[0];
+            break;
+          }
+        }
+      }
+
+      if (foundIa) {
+        setIaId(foundIa);
+        setDownloadState("found");
+      } else {
+        setDownloadState("not_found");
+      }
+    } catch (error) {
+      console.error("Error finding download:", error);
+      setDownloadState("not_found");
+    }
+  };
+
+  const gutenbergSearchUrl = `https://www.gutenberg.org/ebooks/search/?query=${encodeURIComponent(
+    book.title + (book.authors?.length ? " " + book.authors[0] : "")
+  )}`;
+
+  return (
+    <div className="flex flex-col bg-[var(--color-kindle-surface)] border border-[var(--color-kindle-border)] rounded-sm overflow-hidden shadow-sm transition-shadow hover:shadow-md">
+      <div className="aspect-[2/3] w-full bg-gray-100 relative overflow-hidden border-b border-[var(--color-kindle-border)]">
+        {book.coverUrl ? (
+          <img
+            src={book.coverUrl}
+            alt={`Cover of ${book.title}`}
+            className="w-full h-full object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center bg-gray-200 text-gray-400 font-serif text-sm p-4 text-center">
+            No Cover Available
+          </div>
+        )}
+        {book.publicDomain && (
+          <div className="absolute top-2 right-2 bg-black/70 text-white text-[10px] uppercase tracking-wider px-2 py-1 rounded-sm font-sans font-medium">
+            Public Domain
+          </div>
+        )}
+      </div>
+      
+      <div className="p-4 flex flex-col flex-grow">
+        <h3 className="font-serif font-semibold text-lg leading-tight mb-1 line-clamp-2 text-[var(--color-kindle-ink)]">
+          {book.title}
+        </h3>
+        <p className="text-sm text-[var(--color-kindle-ink-light)] mb-3 line-clamp-1">
+          {book.authors?.join(", ") || "Unknown Author"}
+        </p>
+        
+        <div className="mt-auto pt-4 flex flex-col gap-2">
+          {downloadState === "initial" && (
+            <button
+              onClick={handleFindDownload}
+              className="w-full flex items-center justify-center gap-2 bg-[var(--color-kindle-ink)] hover:bg-black text-white px-3 py-2 rounded-sm text-sm font-medium transition-colors"
+            >
+              <Search className="w-4 h-4" />
+              <span>Find Download</span>
+            </button>
+          )}
+
+          {downloadState === "loading" && (
+            <button
+              disabled
+              className="w-full flex items-center justify-center gap-2 bg-[var(--color-kindle-ink)] text-white px-3 py-2 rounded-sm text-sm font-medium opacity-80 cursor-not-allowed"
+            >
+              <Loader2 className="w-4 h-4 animate-spin" />
+              <span>Searching...</span>
+            </button>
+          )}
+
+          {downloadState === "found" && iaId && (
+            <div className="flex gap-2">
+              <a
+                href={`https://archive.org/download/${iaId}/${iaId}.pdf`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-2 rounded-sm text-xs font-medium transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>PDF</span>
+              </a>
+              <a
+                href={`https://archive.org/download/${iaId}/${iaId}.epub`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-2 py-2 rounded-sm text-xs font-medium transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>EPUB</span>
+              </a>
+            </div>
+          )}
+
+          {downloadState === "not_found" && (
+            <a
+              href={gutenbergSearchUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white px-3 py-2 rounded-sm text-sm font-medium transition-colors"
+            >
+              <ExternalLink className="w-4 h-4" />
+              <span>Search Gutenberg</span>
+            </a>
+          )}
+          
+          <button
+            onClick={() => onToggleSave(book)}
+            className={cn(
+              "w-full p-2 rounded-sm border transition-colors flex items-center justify-center gap-2",
+              isSaved 
+                ? "bg-[var(--color-kindle-ink)] border-[var(--color-kindle-ink)] text-white" 
+                : "bg-transparent border-[var(--color-kindle-border)] text-[var(--color-kindle-ink)] hover:bg-gray-50"
+            )}
+            aria-label={isSaved ? "Remove from Library" : "Save to Library"}
+          >
+            {isSaved ? <BookmarkCheck className="w-4 h-4" /> : <Bookmark className="w-4 h-4" />}
+            <span className="text-sm font-medium">{isSaved ? "Saved to Library" : "Save to Library"}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// --- Main App Component ---
 export default function App() {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Book[]>([]);
