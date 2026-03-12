@@ -1,0 +1,5 @@
+{
+  "name": "Public Domain Book Search",
+  "description": "Search and download publicly available books with a Kindle-style aesthetic.",
+  "requestFramePermissions": []
+}

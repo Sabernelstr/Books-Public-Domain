@@ -1,0 +1,19 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Lora", ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+  
+  --color-kindle-bg: #f4f4f0;
+  --color-kindle-surface: #ffffff;
+  --color-kindle-ink: #222222;
+  --color-kindle-ink-light: #555555;
+  --color-kindle-border: #e5e5e0;
+}
+
+body {
+  background-color: var(--color-kindle-bg);
+  color: var(--color-kindle-ink);
+  font-family: var(--font-sans);
+}
